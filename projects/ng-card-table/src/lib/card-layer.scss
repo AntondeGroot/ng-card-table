@@ -15,23 +15,29 @@
   width: 100%;
   aspect-ratio: 1;
   pointer-events: none; // clicks fall through; cards re-enable below
+  // The cards' own unit: 1cqw / 1cqh is 1% of this layer's width / height (see --ct-place).
+  container-type: size;
 }
 
 .card {
   position: absolute;
+  top: 0;
+  left: 0;
   // 100/600 of the board → scales with it (height from aspect-ratio). A game whose pieces are not
   // card-sized — Rummikub tiles — sets --ct-card-width (and --ct-card-aspect) on the layer.
   width: var(--ct-card-width, 16.667%);
   pointer-events: auto; // the .card-layer disables events; cards opt back in
-  // left/top are the card's CENTRE; --ct-rot rotates, --ct-card-scale shrinks pile cards
-  // (hand = 1, pile ≈ 0.6). The transition animates the fly: position + shrink.
-  transform: translate(-50%, -50%) rotate(var(--ct-rot, 0deg)) scale(var(--ct-card-scale, 1));
+  // Where the card's CENTRE is: --ct-x / --ct-y, in % of the layer. Placed by transform rather than
+  // left/top, so a card flying is moved by the compositor: left/top would lay out the page again in
+  // every frame of the flight. Every transform below starts with it.
+  --ct-place: translate(calc(var(--ct-x, 0) * 1cqw), calc(var(--ct-y, 0) * 1cqh));
+  // --ct-rot rotates, --ct-card-scale shrinks pile cards (hand = 1, pile ≈ 0.6). The transition
+  // animates the fly: position + shrink.
+  transform: var(--ct-place) translate(-50%, -50%) rotate(var(--ct-rot, 0deg))
+    scale(var(--ct-card-scale, 1));
   // ease-out so the card decelerates into the pile (a "thrown" feel). Duration = the engine's
   // flyMs, published as --ct-fly-ms by <ct-card-layer>, so TS and CSS stay in sync.
-  transition:
-    left var(--ct-fly-ms, 500ms) cubic-bezier(0.22, 1, 0.36, 1),
-    top var(--ct-fly-ms, 500ms) cubic-bezier(0.22, 1, 0.36, 1),
-    transform var(--ct-fly-ms, 500ms) cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--ct-fly-ms, 500ms) cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
   z-index: 50;
 }
@@ -54,7 +60,8 @@
 // instead of dropping back to its resting position.
 @media (hover: hover) and (pointer: fine) {
   .card:hover {
-    transform: translate(-50%, -50%) rotate(var(--ct-rot, 0deg)) translateY(-8px) scale(1.03);
+    transform: var(--ct-place) translate(-50%, -50%) rotate(var(--ct-rot, 0deg)) translateY(-8px)
+      scale(1.03);
   }
 }
 
@@ -97,7 +104,8 @@
 
 // Selected card: lifted with a gold ring + glow.
 .card.selected {
-  transform: translate(-50%, -50%) rotate(var(--ct-rot, 0deg)) translateY(-20px) scale(1.05);
+  transform: var(--ct-place) translate(-50%, -50%) rotate(var(--ct-rot, 0deg)) translateY(-20px)
+    scale(1.05);
   box-shadow:
     0 10px 20px rgba(0, 0, 0, 0.5),
     0 0 0 3px #f4d03f,
@@ -116,53 +124,27 @@
 }
 
 // Resting special: a soft gold glow pulse — only while unselected, so it never fights the
-// selection ring's box-shadow.
-.card.special:not(.selected):not(.played):not(.flyer) {
+// selection ring's box-shadow. The glow is drawn once, at full strength, on a layer behind the
+// card, and only its opacity pulses: the compositor fades it, where a pulsing box-shadow would
+// have the card repainted in every frame for as long as it sits in the hand.
+.card.special:not(.selected):not(.played):not(.flyer)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1; // behind the card's faces, inside its own stacking context
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 9px 5px rgba(212, 175, 55, 0.9);
   animation: golden-pulse 1.6s ease-in-out infinite;
 }
 
 @keyframes golden-pulse {
   0%,
   100% {
-    box-shadow:
-      4px 5px 14px rgba(0, 0, 0, 0.55),
-      1px 1px 4px rgba(0, 0, 0, 0.3),
-      0 0 4px 2px rgba(212, 175, 55, 0.5);
+    opacity: 0.4;
   }
   50% {
-    box-shadow:
-      4px 5px 14px rgba(0, 0, 0, 0.55),
-      1px 1px 4px rgba(0, 0, 0, 0.3),
-      0 0 9px 5px rgba(212, 175, 55, 0.9);
-  }
-}
-
-// Every hand special card — resting OR selected — catches the light: a soft diagonal gleam sweeps
-// across its face. `overflow: hidden` clips the gleam to the card, while the lift + selection ring
-// sit outside it, so a selected special card stays lifted/ringed AND shiny.
-.card.special:not(.played):not(.flyer) {
-  overflow: hidden;
-}
-.card.special:not(.played):not(.flyer)::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -75%;
-  width: 45%;
-  height: 200%;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
-  transform: translateX(0) rotate(20deg);
-  // 2.5s cycle, cross window 36% → the band takes ~0.9s to sweep across, then rests ~1.6s.
-  animation: card-sheen 2.5s ease-in-out infinite;
-}
-@keyframes card-sheen {
-  0% {
-    transform: translateX(0) rotate(20deg);
-  }
-  36%,
-  100% {
-    transform: translateX(400%) rotate(20deg);
+    opacity: 1;
   }
 }
 
@@ -170,11 +152,4 @@
 // .special outline so it doesn't double up with the selection ring.
 .card.selected.special {
   outline: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card.special:not(.played):not(.flyer)::after {
-    animation: none;
-    opacity: 0;
-  }
 }
