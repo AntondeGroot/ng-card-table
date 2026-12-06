@@ -158,15 +158,15 @@ describe('CardLayer', () => {
     const flyers = [...(fixture.nativeElement as HTMLElement).querySelectorAll('ct-card.flyer')];
     expect(
       flyers.map((f) => ({
-        left: (f as HTMLElement).style.left,
-        top: (f as HTMLElement).style.top,
+        x: (f as HTMLElement).style.getPropertyValue('--ct-x'),
+        y: (f as HTMLElement).style.getPropertyValue('--ct-y'),
         flipIn: f.classList.contains('flip-in'),
         flipOut: f.classList.contains('flip-out'),
         glowing: f.classList.contains('popped'),
       })),
     ).toEqual([
-      { left: '20%', top: '30%', flipIn: true, flipOut: false, glowing: true },
-      { left: '60%', top: '70%', flipIn: false, flipOut: true, glowing: false },
+      { x: '20', y: '30', flipIn: true, flipOut: false, glowing: true },
+      { x: '60', y: '70', flipIn: false, flipOut: true, glowing: false },
     ]);
   });
 });
